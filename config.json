@@ -1,0 +1,5 @@
+{
+  "git_provider": "GITLAB",
+  "repo_name": "my-gitlab-ansible-repo",
+  "infra_tool": "ANSIBLE"
+}
