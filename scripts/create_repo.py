@@ -1,10 +1,111 @@
-# scripts/create_repo.py
 import os
 import sys
 import json
 import requests
 import subprocess
 from structure_config import STRUCTURES
+
+# 1. Git Provider Functions
+
+def create_github_repo(repo_name):
+    print(f"Creating GitHub repo: {repo_name}...")
+    GH_TOKEN = os.environ.get('GITHUB_TOKEN')
+    GH_USER = os.environ.get('GITHUB_USERNAME', 'rutujaf96') 
+    url = "https://api.github.com/user/repos"
+    headers = {"Authorization": f"token {GH_TOKEN}", "Accept": "application/vnd.github.v3+json"}
+    payload = {"name": repo_name, "private": True, "auto_init": False}
+    
+    response = requests.post(url, headers=headers, json=payload)
+    if response.status_code == 201:
+        print("GitHub Repo created successfully!")
+        return response.json()['html_url'], f"https://oauth2:{GH_TOKEN}@github.com/{GH_USER}/{repo_name}.git"
+    elif response.status_code == 422:
+        print("Repo already exists. Proceeding...")
+        return f"https://github.com/{GH_USER}/{repo_name}", f"https://oauth2:{GH_TOKEN}@github.com/{GH_USER}/{repo_name}.git"
+    else:
+        print(f"Error: {response.text}")
+        sys.exit(1)
+
+def create_gitlab_repo(repo_name):
+    print(f"Creating GitLab repo: {repo_name}...")
+    GL_TOKEN = os.environ.get('GITLAB_TOKEN')
+    GL_GROUP = os.environ.get('GITLAB_GROUP', 'rutujaf96') 
+    url = "https://gitlab.com/api/v4/projects"
+    headers = {"PRIVATE-TOKEN": GL_TOKEN}
+    payload = {"name": repo_name, "visibility": "private"}
+    
+    response = requests.post(url, headers=headers, data=payload)
+    if response.status_code == 201:
+        print("GitLab Repo created successfully!")
+        return response.json()['web_url'], f"https://oauth2:{GL_TOKEN}@gitlab.com/{GL_GROUP}/{repo_name}.git"
+    elif response.status_code == 400 and "has already been taken" in response.text:
+        print("Repo already exists. Proceeding...")
+        return f"https://gitlab.com/{GL_GROUP}/{repo_name}", f"https://oauth2:{GL_TOKEN}@gitlab.com/{GL_GROUP}/{repo_name}.git"
+    else:
+        print(f"Error: {response.text}")
+        sys.exit(1)
+
+def create_bitbucket_repo(repo_name):
+    print(f"Creating Bitbucket repo: {repo_name}...")
+    BB_TOKEN = os.environ.get('BITBUCKET_TOKEN')
+    BB_WORKSPACE = os.environ.get('BITBUCKET_WORKSPACE', 'your-workspace')
+    url = f"https://api.bitbucket.org/2.0/repositories/{BB_WORKSPACE}/{repo_name}"
+    headers = {"Authorization": f"Bearer {BB_TOKEN}"}
+    payload = {"is_private": True, "scm": "git"}
+    
+    response = requests.put(url, headers=headers, json=payload)
+    if response.status_code in [200, 201]:
+        print("Bitbucket Repo created successfully!")
+        return response.json()['links']['html']['href'], f"https://x-token-auth:{BB_TOKEN}@bitbucket.org/{BB_WORKSPACE}/{repo_name}.git"
+    else:
+        print(f"❌ Error: {response.text}")
+        sys.exit(1)
+
+# ==========================================
+# 2. Folder Structure & Push Functions
+# ==========================================
+
+def create_folder_structure(base_dir, infra_tool):
+    print(f"Creating complete empty folder structure for {infra_tool}...")
+    os.makedirs(base_dir, exist_ok=True)
+
+    config = STRUCTURES.get(infra_tool)
+    if not config:
+        print(f"❌ Error: No structure defined for {infra_tool}")
+        sys.exit(1)
+
+    folders = config["folders"]
+    files = config["files"]
+
+    for folder in folders:
+        os.makedirs(os.path.join(base_dir, folder), exist_ok=True)
+
+    for file in files:
+        file_path = os.path.join(base_dir, file)
+        if os.path.dirname(file_path):
+            os.makedirs(os.path.dirname(file_path), exist_ok=True)
+        open(file_path, 'w').close()
+        
+    print(f"Folder structure for {infra_tool} created successfully!")
+
+def push_to_repo(auth_url, local_dir, repo_name):
+    print("Pushing structure to repository...")
+    subprocess.run(["git", "clone", auth_url], check=True)
+    subprocess.run(f"cp -r {local_dir}/* {repo_name}/", shell=True, check=True)
+    
+    os.chdir(repo_name)
+    subprocess.run(["git", "config", "user.email", "platform@automation.com"], check=True)
+    subprocess.run(["git", "config", "user.name", "Platform Bot"], check=True)
+    subprocess.run(["git", "checkout", "-b", "main"], check=False) 
+    subprocess.run(["git", "add", "."], check=True)
+    subprocess.run(["git", "commit", "-m", f"Initial {INFRA_TOOL} folder structure"], check=True)
+    subprocess.run(["git", "push", "-u", "origin", "main", "--force"], check=True)
+    
+    os.chdir("..")
+    subprocess.run(["rm", "-rf", repo_name, local_dir], check=True)
+    print("Structure pushed successfully!")
+
+# 3. Main Function (GitOps Logic)
 
 def main():
     print("Starting GitOps Provisioning...")
@@ -22,7 +123,7 @@ def main():
 
     print(f"Configuration loaded -> Provider: {provider}, Repo: {repo_name}, Tool: {infra_tool}")
 
-    # 1. create repo
+    # create repo
     if provider == "GITHUB":
         web_url, auth_url = create_github_repo(repo_name)
     elif provider == "GITLAB":
@@ -33,13 +134,12 @@ def main():
         print(f"Unsupported provider: {provider}")
         sys.exit(1)
 
-    # 2.create structure
+    # create folder
     base_dir = f"temp_{repo_name}"
     create_folder_structure(base_dir, infra_tool)
-    
-    # 3. push
     push_to_repo(auth_url, base_dir, repo_name)
 
+    # link
     print("\n" + "="*50)
     print(f"SUCCESS! Repository URL: {web_url}")
     print("="*50 + "\n")
