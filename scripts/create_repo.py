@@ -98,7 +98,7 @@ def push_to_repo(auth_url, local_dir, repo_name):
     subprocess.run(["git", "config", "user.name", "Platform Bot"], check=True)
     subprocess.run(["git", "checkout", "-b", "main"], check=False) 
     subprocess.run(["git", "add", "."], check=True)
-    subprocess.run(["git", "commit", "-m", f"Initial {INFRA_TOOL} folder structure"], check=True)
+    subprocess.run(["git", "commit", "-m", "Initial folder structure"], check=True)
     subprocess.run(["git", "push", "-u", "origin", "main", "--force"], check=True)
     
     os.chdir("..")
