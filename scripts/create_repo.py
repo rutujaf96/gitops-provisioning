@@ -29,10 +29,29 @@ def create_github_repo(repo_name):
 def create_gitlab_repo(repo_name):
     print(f"Creating GitLab repo: {repo_name}...")
     GL_TOKEN = os.environ.get('GITLAB_TOKEN')
-    GL_GROUP = os.environ.get('GITLAB_GROUP', 'rutujaf96') 
-    url = "https://gitlab.com/api/v4/projects"
+    GL_GROUP = os.environ.get('GITLAB_GROUP', 'rutujaf96')
+    
     headers = {"PRIVATE-TOKEN": GL_TOKEN}
-    payload = {"name": repo_name, "visibility": "private"}
+    
+    # Step 1: Look up the group's namespace_id
+    ns_resp = requests.get(
+        f"https://gitlab.com/api/v4/namespaces?search={GL_GROUP}",
+        headers=headers
+    )
+    if ns_resp.status_code != 200 or not ns_resp.json():
+        print(f"Error: Namespace '{GL_GROUP}' not found")
+        sys.exit(1)
+    
+    namespace_id = ns_resp.json()[0]['id']
+    print(f"Resolved namespace_id: {namespace_id}")
+    
+    # Step 2: Pass namespace_id when creating the project
+    url = "https://gitlab.com/api/v4/projects"
+    payload = {
+        "name": repo_name,
+        "visibility": "private",
+        "namespace_id": namespace_id
+    }
     
     response = requests.post(url, headers=headers, data=payload)
     if response.status_code == 201:
